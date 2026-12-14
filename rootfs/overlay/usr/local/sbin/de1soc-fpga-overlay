@@ -1,0 +1,15 @@
+#!/bin/sh
+# Apply /boot/firmware/fpga/default.dtbo (devices of the FPGA design that
+# U-Boot loaded at boot). Used by de1soc-fpga-overlay.service.
+OV=/sys/kernel/config/device-tree/overlays/default
+case "$1" in
+  start)
+    [ -f /boot/firmware/fpga/default.dtbo ] || exit 0
+    [ -d $OV ] && rmdir $OV
+    mkdir $OV && cat /boot/firmware/fpga/default.dtbo > $OV/dtbo
+    echo "default.dtbo: $(cat $OV/status)"
+    [ "$(cat $OV/status)" = applied ];;
+  stop)
+    [ -d $OV ] && rmdir $OV; exit 0;;
+  *) echo "usage: $0 start|stop" >&2; exit 2;;
+esac

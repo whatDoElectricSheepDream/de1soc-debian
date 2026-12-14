@@ -1,0 +1,92 @@
+.TH FPGA-LOAD 8 "2026-12-14" "de1soc-debian" "DE1-SoC tools"
+.SH NAME
+fpga-load \- program the DE1-SoC FPGA from Linux
+.SH SYNOPSIS
+.B sudo fpga-load
+.I design.rbf
+.br
+.B sudo fpga-load \-r
+.br
+.B fpga-load \-s
+.br
+.B fpga-load \-h
+.SH DESCRIPTION
+.B fpga-load
+programs the Cyclone V FPGA fabric while Linux is running. It copies
+.I design.rbf
+to
+.IR /lib/firmware ,
+builds a small device-tree overlay that points the kernel's
+.B base_fpga_region
+at that file, and applies the overlay through configfs
+.RI ( /sys/kernel/config/device-tree/overlays/fpga ).
+The kernel's FPGA manager disables the HPS\-FPGA bridges, programs the
+fabric, and enables the bridges again.
+.PP
+If an overlay from an earlier
+.B fpga-load
+is still applied, it is removed first.
+.SH OPTIONS
+.TP
+.I design.rbf
+Program this file. It must be a raw binary file for the 5CSEMA5F31.
+.TP
+.B \-r
+Remove the overlay. The FPGA keeps running the design it has; only the
+kernel's record of the overlay goes away. Run this before you load a
+design by other means (for example over JTAG from Quartus).
+.TP
+.B \-s
+Show the FPGA manager state (for example
+.BR operating )
+and, if an overlay is applied, its status.
+.TP
+.BR \-h ", " \-\-help
+Show a short usage summary.
+.SH THE .RBF FILE
+The DE1-SoC's MSEL switches must be set to 01010 (FPPx32, compression
+enabled), the same as for the bitstream loaded at boot. The .rbf must
+therefore be
+.B compressed.
+Make it from the .sof on your PC with:
+.PP
+.RS
+.nf
+quartus_cpf -c -o bitstream_compression=on design.sof design.rbf
+.fi
+.RE
+.PP
+An uncompressed .rbf does not program; check with
+.BR "fpga-load \-s" .
+.SH LOADING AT BOOT
+To have U-Boot load a design before Linux starts, copy it to
+.IR /boot/firmware/fpga/default.rbf .
+U-Boot programs it and enables the bridges on every boot. If the design
+has devices that need Linux drivers, put their overlay in
+.IR /boot/firmware/fpga/default.dtbo ;
+the
+.B de1soc-fpga-overlay
+service applies it at boot without reprogramming the FPGA.
+.B fpga-load
+is for changing the design after boot.
+.SH FILES
+.TP
+.I /lib/firmware/
+where loaded designs are copied
+.TP
+.I /boot/firmware/fpga/default.rbf
+design loaded by U-Boot at boot
+.TP
+.I /boot/firmware/fpga/default.dtbo
+optional overlay for the boot design's devices
+.TP
+.I /usr/local/share/de1soc/
+example overlay sources
+.SH EXAMPLES
+.nf
+sudo fpga-load blink.rbf
+fpga-load \-s
+sudo fpga-load \-r
+.fi
+.SH SEE ALSO
+.BR de1soc-update (8)

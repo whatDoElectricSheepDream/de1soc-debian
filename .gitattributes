@@ -1,0 +1,4 @@
+# Shell scripts and board files must keep LF line endings, also when the
+# repository is checked out on Windows.
+* text=auto eol=lf
+*.patch -text

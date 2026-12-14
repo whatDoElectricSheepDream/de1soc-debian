@@ -1,0 +1,23 @@
+// Example /boot/firmware/fpga/default.dtbo source: tells Linux about soft IP
+// in the FPGA design that U-Boot already loaded (so no firmware-name here).
+//
+// Build:  dtc -@ -I dts -O dtb -o default.dtbo default-dtbo-example.dts
+// Install: sudo cp default.dtbo /boot/firmware/fpga/ && sudo reboot
+//
+// Addresses: the lightweight HPS-to-FPGA bridge starts at 0xff200000; a
+// component at offset 0x10 in Platform Designer appears at 0xff200010.
+/dts-v1/;
+/plugin/;
+
+&base_fpga_region {
+	external-fpga-config;		/* FPGA is already configured by U-Boot */
+
+	/* Example: an Altera PIO (e.g. driving LEDR) exposed as a GPIO chip */
+	led_pio: gpio@ff200000 {
+		compatible = "altr,pio-1.0";
+		reg = <0xff200000 0x10>;
+		altr,ngpio = <10>;
+		#gpio-cells = <2>;
+		gpio-controller;
+	};
+};

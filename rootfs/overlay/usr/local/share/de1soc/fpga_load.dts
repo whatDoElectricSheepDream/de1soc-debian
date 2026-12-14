@@ -1,0 +1,16 @@
+// Example overlay: program the FPGA from Linux and enable the HPS-to-FPGA
+// bridges afterwards. Put your bitstream in /lib/firmware/soc_system.rbf
+// (compressed or uncompressed .rbf converted from your .sof for "FPP x16"
+// / "Passive Parallel x16" as Quartus' Convert Programming Files makes it).
+//
+// Build on the board or a PC:  dtc -@ -I dts -O dtb -o fpga_load.dtbo fpga_load.dts
+// Load:     mkdir /sys/kernel/config/device-tree/overlays/fpga
+//           cat fpga_load.dtbo > /sys/kernel/config/device-tree/overlays/fpga/dtbo
+// Unload:   rmdir /sys/kernel/config/device-tree/overlays/fpga
+/dts-v1/;
+/plugin/;
+
+&base_fpga_region {
+	firmware-name = "soc_system.rbf";
+	fpga-bridges = <&fpga_bridge0>, <&fpga_bridge1>;
+};

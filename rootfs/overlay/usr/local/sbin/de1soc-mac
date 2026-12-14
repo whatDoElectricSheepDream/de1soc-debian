@@ -1,0 +1,26 @@
+#!/bin/sh
+# Give this board a fixed Ethernet MAC address.
+# U-Boot reads /boot/firmware/uEnv.txt before booting and passes "ethaddr"
+# to Linux in the device tree. If no ethaddr is stored yet, keep the address
+# the interface has now (a random, locally administered one) so it stays the
+# same from the next boot on - and survives updates with de1soc-update.
+set -e
+UENV=/boot/firmware/uEnv.txt
+[ -f "$UENV" ] && grep -q '^ethaddr=' "$UENV" && exit 0
+IF=$(ls /sys/class/net | grep -E '^(end|eth)' | sed -n 1p)
+[ -n "$IF" ] || exit 0
+MAC=$(cat /sys/class/net/$IF/address)
+# must be a unicast, locally administered address; otherwise make one
+FIRST=$((0x${MAC%%:*}))
+if [ $((FIRST & 1)) -ne 0 ] || [ $((FIRST & 2)) -eq 0 ] || [ "$MAC" = "00:00:00:00:00:00" ]; then
+    set -- $(od -An -N6 -tu1 /dev/urandom)
+    MAC=$(printf '%02x:%02x:%02x:%02x:%02x:%02x' $(( ($1 & 252) | 2 )) $2 $3 $4 $5 $6)
+fi
+{
+    [ -f "$UENV" ] && cat "$UENV"
+    echo "# Fixed Ethernet MAC for this board (read by U-Boot). Written by de1soc-mac."
+    echo "ethaddr=$MAC"
+} > "$UENV.new"
+mv "$UENV.new" "$UENV"
+sync
+echo "de1soc-mac: stored ethaddr=$MAC in $UENV (used from the next boot)"

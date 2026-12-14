@@ -1,0 +1,4 @@
+de1soc-phy.service
+de1soc-mac.service
+de1soc-fpga-overlay.service
+unattended-upgrades.service

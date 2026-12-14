@@ -1,0 +1,13 @@
+[Unit]
+Description=DE1-SoC first boot: grow root filesystem, create SSH host keys
+After=local-fs.target
+Before=ssh.service
+ConditionPathExists=/usr/local/sbin/de1soc-firstboot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/de1soc-firstboot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

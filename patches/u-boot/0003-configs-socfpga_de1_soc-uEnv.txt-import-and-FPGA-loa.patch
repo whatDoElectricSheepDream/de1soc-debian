@@ -1,0 +1,24 @@
+From 63ae14217e90d23233f73d44c4db34ca5c21e55c Mon Sep 17 00:00:00 2001
+From: build <build@local>
+Date: Sun, 13 Dec 2026 23:25:11 +0200
+Subject: [PATCH 3/3] configs: socfpga_de1_soc: uEnv.txt import and FPGA load
+ from fpga/default.rbf before boot (Terasic flow); fixed MAC via uEnv.txt
+
+---
+ configs/socfpga_de1_soc_defconfig | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/configs/socfpga_de1_soc_defconfig b/configs/socfpga_de1_soc_defconfig
+index 0b24adc0..effbfbbe 100644
+--- a/configs/socfpga_de1_soc_defconfig
++++ b/configs/socfpga_de1_soc_defconfig
+@@ -59,5 +59,4 @@ CONFIG_USB_DWC2=y
+ # CONFIG_SPL_WDT is not set
+ CONFIG_SYS_TIMER_COUNTS_DOWN=y
+ CONFIG_USE_BOOTCOMMAND=y
+-CONFIG_BOOTCOMMAND="run distro_bootcmd"
+-CONFIG_NET_RANDOM_ETHADDR=y
++CONFIG_BOOTCOMMAND="if load mmc 0:1 ${scriptaddr} uEnv.txt; then echo Importing uEnv.txt; env import -t -r ${scriptaddr} ${filesize}; fi; if test -e mmc 0:1 fpga/default.rbf; then echo Programming FPGA from fpga/default.rbf; if load mmc 0:1 0x08000000 fpga/default.rbf && fpga load 0 0x08000000 ${filesize}; then bridge enable; echo FPGA configured, bridges enabled; else echo FPGA programming failed - check MSEL 01010 and a compressed .rbf; fi; fi; run distro_bootcmd"
+-- 
+2.43.0
+

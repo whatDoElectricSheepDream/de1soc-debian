@@ -1,0 +1,31 @@
+#!/bin/sh
+# Program the FPGA from Linux with a device-tree overlay.
+#   fpga-load design.rbf     program the FPGA, then enable the HPS<->FPGA bridges
+#   fpga-load -r             remove the overlay (the FPGA keeps its design)
+#   fpga-load -s             show FPGA manager state
+set -e
+OV=/sys/kernel/config/device-tree/overlays/fpga
+case "${1:-}" in
+  -s) cat /sys/class/fpga_manager/fpga0/state; [ -d $OV ] && cat $OV/status; exit 0;;
+  -r) [ -d $OV ] && rmdir $OV; echo removed; exit 0;;
+  ""|-h|--help) sed -n '2,6p' "$0"; echo "  (man fpga-load for details)"; [ -n "${1:-}" ]; exit $?;;
+esac
+RBF="$1"
+[ -f "$RBF" ] || { echo "no such file: $RBF" >&2; exit 1; }
+NAME=$(basename "$RBF")
+[ "$(readlink -f "$RBF")" = "/lib/firmware/$NAME" ] || cp "$RBF" /lib/firmware/"$NAME"
+[ -d $OV ] && rmdir $OV
+TMP=$(mktemp -d)
+cat > $TMP/o.dts <<DTS
+/dts-v1/;
+/plugin/;
+&base_fpga_region {
+	firmware-name = "$NAME";
+	fpga-bridges = <&fpga_bridge0>, <&fpga_bridge1>;
+};
+DTS
+dtc -q -@ -I dts -O dtb -o $TMP/o.dtbo $TMP/o.dts
+mkdir $OV
+cat $TMP/o.dtbo > $OV/dtbo
+rm -rf $TMP
+echo "overlay: $(cat $OV/status)   fpga: $(cat /sys/class/fpga_manager/fpga0/state)"

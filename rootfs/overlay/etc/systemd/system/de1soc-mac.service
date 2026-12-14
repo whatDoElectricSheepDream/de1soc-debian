@@ -1,0 +1,11 @@
+[Unit]
+Description=DE1-SoC: store a fixed Ethernet MAC address in uEnv.txt
+After=boot-firmware.mount systemd-networkd.service
+RequiresMountsFor=/boot/firmware
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/de1soc-mac
+
+[Install]
+WantedBy=multi-user.target

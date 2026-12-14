@@ -1,0 +1,10 @@
+
+Debian 13 on the Terasic DE1-SoC                      (cat /etc/de1soc-version)
+  boot partition   /boot/firmware  zImage, dtbs/, extlinux/, uEnv.txt (MAC)
+  FPGA at boot     /boot/firmware/fpga/default.rbf  (see fpga/README.txt)
+  FPGA now         sudo fpga-load design.rbf   (-s state, -r remove)
+  HPS_KEY button   press once = clean shutdown
+  network name     de1soc.local    SDR server: sudo systemctl start rtl_tcp
+  serial console   run 'resize' after resizing the terminal window
+  update board     sudo de1soc-update de1soc-update-<version>.tar
+

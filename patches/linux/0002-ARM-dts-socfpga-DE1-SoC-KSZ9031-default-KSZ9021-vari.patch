@@ -1,0 +1,114 @@
+From 14c2626a25fdae02b31d4bab050647dbb893349f Mon Sep 17 00:00:00 2001
+From: build <build@local>
+Date: Sun, 13 Dec 2026 20:14:46 +0200
+Subject: [PATCH 2/4] ARM: dts: socfpga: DE1-SoC KSZ9031 default, KSZ9021
+ variant
+
+---
+ arch/arm/boot/dts/intel/socfpga/Makefile      |  1 +
+ .../socfpga/socfpga_cyclone5_de1_soc.dts      | 32 ++++++++++++-------
+ .../socfpga_cyclone5_de1_soc_ksz9021.dts      | 30 +++++++++++++++++
+ 3 files changed, 52 insertions(+), 11 deletions(-)
+ create mode 100644 arch/arm/boot/dts/intel/socfpga/socfpga_cyclone5_de1_soc_ksz9021.dts
+
+diff --git a/arch/arm/boot/dts/intel/socfpga/Makefile b/arch/arm/boot/dts/intel/socfpga/Makefile
+index b43e816b1..92891e0b8 100644
+--- a/arch/arm/boot/dts/intel/socfpga/Makefile
++++ b/arch/arm/boot/dts/intel/socfpga/Makefile
+@@ -34,6 +34,7 @@ dtb-$(CONFIG_ARCH_INTEL_SOCFPGA) += \
+ 	socfpga_cyclone5_socdk.dtb \
+ 	socfpga_cyclone5_de0_nano_soc.dtb \
+ 	socfpga_cyclone5_de1_soc.dtb \
++	socfpga_cyclone5_de1_soc_ksz9021.dtb \
+ 	socfpga_cyclone5_de10nano.dtb \
+ 	socfpga_cyclone5_sockit.dtb \
+ 	socfpga_cyclone5_socrates.dtb \
+diff --git a/arch/arm/boot/dts/intel/socfpga/socfpga_cyclone5_de1_soc.dts b/arch/arm/boot/dts/intel/socfpga/socfpga_cyclone5_de1_soc.dts
+index fd65bf723..3791e8424 100644
+--- a/arch/arm/boot/dts/intel/socfpga/socfpga_cyclone5_de1_soc.dts
++++ b/arch/arm/boot/dts/intel/socfpga/socfpga_cyclone5_de1_soc.dts
+@@ -2,8 +2,9 @@
+ /*
+  * Terasic DE1-SoC (HPS side).
+  *
+- * Built from the mainline DE0-Nano-SoC (same HPS LED/KEY/G-sensor wiring)
+- * and SoCKit (same Micrel KSZ9021RN Ethernet PHY) device trees.
++ * Built from the mainline DE0-Nano-SoC device tree, which is also the tree
++ * Terasic's own rev F Ubuntu 16.04 image boots (same HPS LED/KEY/G-sensor
++ * wiring, same KSZ9031RN Ethernet PHY on rev F boards).
+  *
+  * HPS peripherals used on this board:
+  *   UART0 (USB-UART), SD/MMC0 (microSD), EMAC1 + KSZ9021RN (RGMII),
+@@ -66,15 +67,24 @@ &gmac1 {
+ 	status = "okay";
+ 	phy-mode = "rgmii";
+ 
+-	/* KSZ9021RN skews, as on the SoCKit */
+-	rxd0-skew-ps = <0>;
+-	rxd1-skew-ps = <0>;
+-	rxd2-skew-ps = <0>;
+-	rxd3-skew-ps = <0>;
+-	txen-skew-ps = <0>;
+-	txc-skew-ps = <2600>;
+-	rxdv-skew-ps = <0>;
+-	rxc-skew-ps = <2000>;
++	/*
++	 * KSZ9031RN skews (60 ps steps), the values Terasic's own rev F
++	 * Ubuntu 16.04 image ships (identical to the mainline DE0-Nano-SoC).
++	 * Boards with the older KSZ9021RN PHY: use
++	 * socfpga_cyclone5_de1_soc_ksz9021.dtb instead.
++	 */
++	txd0-skew-ps = <0>; /* -420ps */
++	txd1-skew-ps = <0>; /* -420ps */
++	txd2-skew-ps = <0>; /* -420ps */
++	txd3-skew-ps = <0>; /* -420ps */
++	rxd0-skew-ps = <420>; /* 0ps */
++	rxd1-skew-ps = <420>; /* 0ps */
++	rxd2-skew-ps = <420>; /* 0ps */
++	rxd3-skew-ps = <420>; /* 0ps */
++	txen-skew-ps = <0>; /* -420ps */
++	txc-skew-ps = <1860>; /* 960ps */
++	rxdv-skew-ps = <420>; /* 0ps */
++	rxc-skew-ps = <1680>; /* 780ps */
+ 
+ 	max-frame-size = <3800>;
+ };
+diff --git a/arch/arm/boot/dts/intel/socfpga/socfpga_cyclone5_de1_soc_ksz9021.dts b/arch/arm/boot/dts/intel/socfpga/socfpga_cyclone5_de1_soc_ksz9021.dts
+new file mode 100644
+index 000000000..478106183
+--- /dev/null
++++ b/arch/arm/boot/dts/intel/socfpga/socfpga_cyclone5_de1_soc_ksz9021.dts
+@@ -0,0 +1,30 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Terasic DE1-SoC, older board revisions with the Micrel KSZ9021RN PHY.
++ *
++ * Same as socfpga_cyclone5_de1_soc.dts except for the RGMII skews, which
++ * the KSZ9021 driver reads in 200 ps units (4-bit fields). Values are the
++ * ones from Terasic's earlier DE1-SoC (KSZ9021-era) device tree:
++ * clocks at 3000 ps, data/control at 0.
++ */
++
++#include "socfpga_cyclone5_de1_soc.dts"
++
++/ {
++	model = "Terasic DE1-SoC (KSZ9021 PHY)";
++};
++
++&gmac1 {
++	txd0-skew-ps = <0>;
++	txd1-skew-ps = <0>;
++	txd2-skew-ps = <0>;
++	txd3-skew-ps = <0>;
++	rxd0-skew-ps = <0>;
++	rxd1-skew-ps = <0>;
++	rxd2-skew-ps = <0>;
++	rxd3-skew-ps = <0>;
++	txen-skew-ps = <0>;
++	txc-skew-ps = <3000>;
++	rxdv-skew-ps = <0>;
++	rxc-skew-ps = <3000>;
++};
+-- 
+2.43.0
+

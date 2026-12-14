@@ -1,0 +1,218 @@
+#!/bin/bash
+# de1soc-update - update a running DE1-SoC in place from an update bundle.
+#
+#   sudo de1soc-update de1soc-update-<version>.tar      install the bundle
+#   sudo de1soc-update --check <bundle.tar>             only verify the bundle
+#
+# What it updates:     U-Boot, kernel + device trees, kernel modules, the
+#                      DE1-SoC scripts/settings, and installs any Debian
+#                      packages the new version adds.
+# What it keeps:       your files, users and passwords, SSH keys, installed
+#                      packages, network settings, uEnv.txt (MAC address),
+#                      fpga/ (default bitstream). The device tree is chosen
+#                      to match the board's Ethernet PHY (KSZ9021/KSZ9031);
+#                      set FDT=<file>.dtb to choose it yourself.
+# If the bundle's kernel is the one already installed, the kernel, modules
+# and the "previous" boot entry are left as they are.
+# Debian itself is updated as usual with apt (and automatically for
+# security fixes); this tool covers the parts that are not Debian packages.
+#
+# Safety: the previous kernel and device trees are kept and offered as
+# "previous" in the boot menu (serial console, 3 s). The bootloader is
+# written with a read-back check. Everything is verified before anything
+# is changed.
+#
+# Testing/advanced: DISK, BOOT, ROOT and NO_APT=1 override the targets.
+set -euo pipefail
+
+DISK=${DISK:-/dev/mmcblk0}          # whole SD card (bootloader at sector 512)
+BOOT=${BOOT:-/boot/firmware}        # FAT boot partition
+ROOT=${ROOT:-/}                     # root filesystem
+NO_APT=${NO_APT:-0}
+UBOOT_SECTOR=512                    # start of the a2 partition
+UBOOT_MAX_SECTORS=1536
+ENV_OFFSET=$((0x4400)); ENV_SIZE=$((0x2000))   # U-Boot saved environment
+
+die()  { echo "de1soc-update: $*" >&2; exit 1; }
+# started by an older updater as the bundle's copy (see below): the
+# temporary copy of this script is no longer needed once bash has opened it
+[ -n "${DE1SOC_UPDATE_HANDOFF:-}" ] && rm -f "$DE1SOC_UPDATE_HANDOFF"
+say()  { echo "==> $*"; }
+
+CHECK_ONLY=0
+case "${1:-}" in
+  -h|--help) sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
+  --check) CHECK_ONLY=1; shift ;;
+esac
+BUNDLE=${1:-}
+[ -n "$BUNDLE" ] && [ -f "$BUNDLE" ] || die "usage: de1soc-update [--check] de1soc-update-<version>.tar"
+[ "$(id -u)" -eq 0 ] || die "run with sudo"
+
+WORK=$(mktemp -d /var/tmp/de1soc-update.XXXXXX)
+trap 'rm -rf "$WORK"' EXIT
+
+say "Unpacking $(basename "$BUNDLE")"
+tar -xf "$BUNDLE" -C "$WORK"
+B=$(find "$WORK" -mindepth 1 -maxdepth 1 -type d | sed -n 1p)
+[ -f "$B/MANIFEST" ] && [ -f "$B/SHA256SUMS" ] || die "not a de1soc update bundle"
+( cd "$B" && sha256sum --quiet -c SHA256SUMS ) || die "bundle is damaged (checksum mismatch)"
+. "$B/MANIFEST"        # VERSION, KERNEL_RELEASE, UBOOT_VERSION
+say "Bundle $VERSION: kernel $KERNEL_RELEASE, U-Boot $UBOOT_VERSION - checksums OK"
+
+# Always install with the bundle's own updater: it knows what the new
+# version needs. If this script is a different (older) copy, hand over.
+if [ -z "${DE1SOC_UPDATE_HANDOFF:-}" ] && [ -f "$B/de1soc-update" ] && ! cmp -s "$0" "$B/de1soc-update"; then
+    say "Handing over to the updater from the bundle"
+    H=$(mktemp /var/tmp/de1soc-update.handoff.XXXXXX)
+    cp "$B/de1soc-update" "$H"
+    rm -rf "$WORK"; trap - EXIT
+    if [ "$CHECK_ONLY" = 1 ]; then set -- --check "$BUNDLE"; else set -- "$BUNDLE"; fi
+    DE1SOC_UPDATE_HANDOFF=$H exec bash "$H" "$@"
+fi
+
+# ---- checks on the target ----------------------------------------------------
+if [ "$DISK" = /dev/mmcblk0 ]; then
+    grep -qa "DE1-SoC" /proc/device-tree/model || die "this is not a DE1-SoC"
+fi
+mountpoint -q "$BOOT" 2>/dev/null || [ -n "${BOOT_IS_DIR:-}" ] || die "$BOOT is not mounted"
+sfdisk -d "$DISK" | grep -Eq "start= *$UBOOT_SECTOR, size= *$UBOOT_MAX_SECTORS, type=a2" \
+    || die "unexpected card layout: no a2 bootloader partition at sector $UBOOT_SECTOR"
+SFP="$B/bootloader/u-boot-with-spl.sfp"
+[ "$(stat -c %s "$SFP")" -le $((UBOOT_MAX_SECTORS*512)) ] || die "bootloader too large"
+NEED=$(du -sk "$B/boot" | cut -f1)
+FREE=$(df -k --output=avail "$BOOT" | tail -1)
+[ "$FREE" -gt $((NEED*2 + 1024)) ] || die "not enough space on $BOOT"
+APPEND=$(sed -n 's/^[[:space:]]*append[[:space:]]\+//p' "$B/boot/extlinux.conf.in" | sed -n 1p)
+case "$APPEND" in *root=*) ;; *) die "bundle has no kernel command line (append) - not installing" ;; esac
+[ "$CHECK_ONLY" = 1 ] && { say "Check only: bundle and target are OK, nothing changed."; exit 0; }
+
+# ---- 1. keep the current kernel as "previous" -----------------------------------
+EXT="$BOOT/extlinux/extlinux.conf"
+CUR_FDT=$(sed -n 's#^[[:space:]]*fdt[[:space:]]\+/dtbs/##p' "$EXT" 2>/dev/null | sed -n 1p)
+[ -n "$CUR_FDT" ] || CUR_FDT=socfpga_cyclone5_de1_soc_ksz9021.dtb
+if [ -n "${FDT:-}" ]; then
+    CUR_FDT=$FDT
+elif [ "$DISK" = /dev/mmcblk0 ] && DET=$(sh "$B/rootfs-overlay/usr/local/sbin/de1soc-phy" --detect 2>/dev/null); then
+    [ "$DET" = "$CUR_FDT" ] || say "The Ethernet PHY needs $DET (was $CUR_FDT)"
+    CUR_FDT=$DET
+fi
+CUR_REL=$(uname -r 2>/dev/null || echo unknown)
+[ "$DISK" = /dev/mmcblk0 ] || CUR_REL=$(sed -n 's/.*menu label .* Linux \(.*\)$/\1/p' "$EXT" | sed -n 1p)
+# the kernel that boots by default, from its boot menu label
+INST_REL=$(sed -n 's/.*menu label Debian.* Linux \(.*\)$/\1/p' "$EXT" | sed -n 1p)
+SAME_KERNEL=0
+if [ "$INST_REL" = "$KERNEL_RELEASE" ] && [ -f "$BOOT/zImage" ] && [ -d "$ROOT/usr/lib/modules/$KERNEL_RELEASE" ]; then
+    SAME_KERNEL=1
+    PREV_REL=$(sed -n 's/.*menu label previous - Linux \(.*\)$/\1/p' "$EXT" | sed -n 1p)
+    [ -f "$BOOT/previous/zImage" ] && [ -f "$BOOT/previous/dtbs/$CUR_FDT" ] || PREV_REL=""
+    PREV_FDT=$CUR_FDT
+    say "Kernel $KERNEL_RELEASE is already installed - keeping it and the 'previous' entry"
+else
+    say "Keeping the current kernel as boot menu entry 'previous'"
+    rm -rf "$BOOT/previous"; mkdir -p "$BOOT/previous/dtbs"
+    cp "$BOOT/zImage" "$BOOT/previous/zImage"
+    cp "$BOOT"/dtbs/*.dtb "$BOOT/previous/dtbs/"
+    PREV_REL=$CUR_REL; PREV_FDT=$CUR_FDT
+    [ -f "$BOOT/previous/dtbs/$PREV_FDT" ] || PREV_FDT=socfpga_cyclone5_de1_soc_ksz9021.dtb
+fi
+
+# ---- 2. kernel modules (before the kernel, so a new kernel finds them) ------------
+if [ "$SAME_KERNEL" = 0 ]; then
+say "Installing kernel modules for $KERNEL_RELEASE"
+mkdir -p "$ROOT/usr/lib/modules"
+rm -rf "$ROOT/usr/lib/modules/$KERNEL_RELEASE.new"
+cp -a "$B/modules/$KERNEL_RELEASE" "$ROOT/usr/lib/modules/$KERNEL_RELEASE.new"
+rm -rf "$ROOT/usr/lib/modules/$KERNEL_RELEASE"
+mv "$ROOT/usr/lib/modules/$KERNEL_RELEASE.new" "$ROOT/usr/lib/modules/$KERNEL_RELEASE"
+# remove module trees of kernels that are neither new, running nor 'previous'
+for d in "$ROOT"/usr/lib/modules/*; do
+    r=$(basename "$d")
+    case "$r" in "$KERNEL_RELEASE"|"$CUR_REL") ;; *) rm -rf "$d" ;; esac
+done
+fi
+
+# ---- 3. kernel, device trees, boot menu ---------------------------------------------
+say "Installing kernel and device trees (boot device tree: $CUR_FDT)"
+[ "$SAME_KERNEL" = 1 ] || { cp "$B/boot/zImage" "$BOOT/zImage.new" && mv "$BOOT/zImage.new" "$BOOT/zImage"; }
+mkdir -p "$BOOT/dtbs"
+cp "$B"/boot/dtbs/*.dtb "$BOOT/dtbs/"
+[ -f "$BOOT/dtbs/$CUR_FDT" ] || CUR_FDT=socfpga_cyclone5_de1_soc_ksz9021.dtb
+cp "$B/boot/config-$KERNEL_RELEASE" "$BOOT/" 2>/dev/null || true
+for f in "$BOOT"/config-*; do [ "$f" = "$BOOT/config-$KERNEL_RELEASE" ] || rm -f "$f"; done
+mkdir -p "$BOOT/fpga"
+[ -f "$BOOT/fpga/README.txt" ] || cp "$B/boot/fpga/README.txt" "$BOOT/fpga/" 2>/dev/null || true
+cp "$B/boot/fpga/README.txt" "$BOOT/fpga/README.txt" 2>/dev/null || true
+cat > "$EXT.new" <<EOF
+# Read by U-Boot (distro boot) from the FAT boot partition. Written by
+# de1soc-update $VERSION. The fdt lines select the Ethernet PHY variant:
+#   socfpga_cyclone5_de1_soc_ksz9021.dtb  boards with the KSZ9021 PHY
+#   socfpga_cyclone5_de1_soc.dtb          rev F boards with the KSZ9031 PHY
+default debian
+timeout 3
+menu title DE1-SoC
+
+label debian
+    menu label Debian 13 - Linux $KERNEL_RELEASE
+    kernel /zImage
+    fdt /dtbs/$CUR_FDT
+    append $APPEND
+EOF
+if [ -n "$PREV_REL" ]; then cat >> "$EXT.new" <<EOF
+
+label previous
+    menu label previous - Linux $PREV_REL
+    kernel /previous/zImage
+    fdt /previous/dtbs/$PREV_FDT
+    append $APPEND
+EOF
+fi
+mv "$EXT.new" "$EXT"
+sync
+
+# ---- 4. DE1-SoC scripts and settings ------------------------------------------------
+say "Installing DE1-SoC scripts and settings"
+cp -a "$B/rootfs-overlay/." "$ROOT/"
+if [ "$ROOT" = / ]; then
+    systemctl daemon-reload
+    while read -r u; do [ -n "$u" ] && systemctl enable "$u" >/dev/null 2>&1 || true; done < "$B/enable-units.txt"
+    systemctl restart systemd-journald systemd-resolved systemd-networkd 2>/dev/null || true
+fi
+
+# ---- 5. Debian packages the new version adds ---------------------------------------------
+if [ "$NO_APT" != 1 ]; then
+    say "Installing Debian packages added in this version (needs internet)"
+    if apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q $(cat "$B/packages.txt"); then :
+    else echo "warning: package installation failed; run later:  sudo apt install $(tr '\n' ' ' < "$B/packages.txt")"; fi
+fi
+if [ "$ROOT" = / ]; then depmod -a "$KERNEL_RELEASE"; else
+    depmod -b "$ROOT/usr" -a "$KERNEL_RELEASE" 2>/dev/null || chroot "$ROOT" depmod -a "$KERNEL_RELEASE" || true; fi
+
+# ---- 6. bootloader (last; read-back verified) ---------------------------------------
+SFP_SIZE=$(stat -c %s "$SFP")
+read_sfp_area() {   # exactly the bootloader's bytes from the card
+    dd if="$DISK" bs=64k iflag=skip_bytes,count_bytes skip=$((UBOOT_SECTOR*512)) count="$SFP_SIZE" status=none
+}
+NEW_SFP_SUM=$(sha256sum < "$SFP" | cut -d' ' -f1)
+CUR_SFP_SUM=$(read_sfp_area | sha256sum | cut -d' ' -f1)
+if [ "$CUR_SFP_SUM" = "$NEW_SFP_SUM" ]; then
+    say "Bootloader already up to date ($UBOOT_VERSION)"
+else
+    say "Writing bootloader $UBOOT_VERSION"
+    dd if=/dev/zero of="$DISK" bs=512 seek=$UBOOT_SECTOR count=$UBOOT_MAX_SECTORS conv=notrunc,fsync status=none
+    dd if="$SFP" of="$DISK" bs=512 seek=$UBOOT_SECTOR conv=notrunc,fsync status=none
+    sync
+    # drop cached copies so the check reads what is really on the card
+    if [ -b "$DISK" ]; then blockdev --flushbufs "$DISK" 2>/dev/null || true; fi
+    if [ -w /proc/sys/vm/drop_caches ]; then echo 3 > /proc/sys/vm/drop_caches; fi
+    read_sfp_area | cmp -s - "$SFP" || die "bootloader read-back mismatch! Do not power off; run de1soc-update again."
+    say "Bootloader verified"
+fi
+# Settings saved at the U-Boot prompt (saveenv) override the new defaults
+# (boot command, FPGA loading), so reset them. Board settings live in uEnv.txt.
+say "Resetting saved U-Boot settings to the new defaults (uEnv.txt is kept)"
+dd if=/dev/zero of="$DISK" bs=512 seek=$((ENV_OFFSET/512)) count=$((ENV_SIZE/512)) conv=notrunc,fsync status=none
+sync
+
+echo "$VERSION" > "$ROOT/etc/de1soc-version"
+say "Done. Reboot to start version $VERSION (Linux $KERNEL_RELEASE):  sudo reboot"
+say "If it does not boot, pick 'previous' in the boot menu on the serial console."

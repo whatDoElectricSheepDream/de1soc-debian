@@ -1,0 +1,89 @@
+.TH DE1SOC-UPDATE 8 "2026-12-13" "de1soc-debian" "System Administration"
+.SH NAME
+de1soc-update \- update a running Terasic DE1-SoC in place from an update bundle
+.SH SYNOPSIS
+.B sudo de1soc-update
+.RB [ \-\-check ]
+.I bundle.tar
+.br
+.B de1soc-update \-\-help
+.SH DESCRIPTION
+.B de1soc-update
+installs a de1soc-debian update bundle
+.RI "(de1soc\-update\-" version ".tar)"
+on the board it runs on, without taking the SD card out.
+Debian packages are updated with
+.BR apt (8)
+as usual; this tool covers the parts that are not Debian packages.
+.PP
+It updates U-Boot, the kernel and device trees, the kernel modules and the
+DE1-SoC scripts and settings, and installs the Debian packages a new version
+adds (this needs internet access).
+.PP
+It keeps your files, users and passwords, SSH host keys, installed packages,
+network settings,
+.I /boot/firmware/uEnv.txt
+(the board's MAC address),
+.I /boot/firmware/fpga/
+(the default FPGA design).
+.PP
+The device tree is chosen to match the board's Ethernet PHY (KSZ9021 or
+KSZ9031, read with
+.BR de1soc-phy ).
+Set
+.BI FDT= file .dtb
+in the environment to choose it yourself.
+.PP
+If the bundle carries the kernel that is already installed (same kernel
+release), the kernel, its modules and the
+.B previous
+boot entry are left as they are.
+.SH OPTIONS
+.TP
+.B \-\-check
+Verify the bundle's checksums and the card layout, then exit without changing
+anything.
+.TP
+.BR \-h ", " \-\-help
+Show a short description.
+.SH SAFETY
+Everything is verified before anything is changed. The kernel and device trees
+that were running before the update are kept and offered as
+.B previous
+in the boot menu on the serial console (3 seconds); type
+.B 2
+to start them. U-Boot is written last and read back to check it. U-Boot
+settings saved with
+.B saveenv
+are cleared so the new defaults apply; lasting settings belong in
+.IR uEnv.txt .
+.SH FILES
+.TP
+.I /etc/de1soc-version
+Version of the last installed bundle.
+.TP
+.I /boot/firmware/extlinux/extlinux.conf
+Boot menu written by the update.
+.TP
+.I /boot/firmware/previous/
+Kernel and device trees kept for the
+.B previous
+boot menu entry.
+.SH ENVIRONMENT
+.BR DISK ", " BOOT ", " ROOT
+override the SD card, boot partition and root directory (for testing).
+.B NO_APT=1
+skips package installation.
+.SH EXIT STATUS
+0 on success; 1 if the bundle is damaged, does not fit the card, or a step
+fails (nothing is changed when a check fails).
+.SH EXAMPLE
+.nf
+scp de1soc-update-2026.12.14.tar debian@de1soc.local:
+sudo de1soc-update \-\-check de1soc-update-2026.12.14.tar
+sudo de1soc-update de1soc-update-2026.12.14.tar
+sudo reboot
+.fi
+.SH SEE ALSO
+
+.BR apt (8)

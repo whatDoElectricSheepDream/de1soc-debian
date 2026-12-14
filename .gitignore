@@ -1,0 +1,9 @@
+# everything the build generates
+/build/
+
+# release artifacts, never committed (attach them to a GitHub release)
+*.img
+*.img.xz
+*.zip
+de1soc-update-*.tar
+*.sfp

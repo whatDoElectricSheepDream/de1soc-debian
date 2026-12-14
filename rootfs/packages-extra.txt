@@ -1,0 +1,16 @@
+tmux
+vim
+rsync
+ncdu
+lm-sensors
+unattended-upgrades
+systemd-zram-generator
+build-essential
+git
+cmake
+gdb
+python3-venv
+soapysdr-tools
+soapysdr-module-rtlsdr
+whiptail
+htop

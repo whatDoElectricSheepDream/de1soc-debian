@@ -1,0 +1,32 @@
+From 3b65bce8167f4bbe3cdc9067cf887dc9090f8f49 Mon Sep 17 00:00:00 2001
+From: build <build@local>
+Date: Sun, 13 Dec 2026 22:33:50 +0200
+Subject: [PATCH 2/3] configs: socfpga_de1_soc: boot automatically
+ (distro_bootcmd), random MAC if unset
+
+---
+ configs/socfpga_de1_soc_defconfig | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/configs/socfpga_de1_soc_defconfig b/configs/socfpga_de1_soc_defconfig
+index c7953271..0b24adc0 100644
+--- a/configs/socfpga_de1_soc_defconfig
++++ b/configs/socfpga_de1_soc_defconfig
+@@ -16,7 +16,6 @@ CONFIG_TARGET_SOCFPGA_TERASIC_DE1_SOC=y
+ CONFIG_TIMESTAMP=y
+ CONFIG_FIT=y
+ CONFIG_DISTRO_DEFAULTS=y
+-# CONFIG_USE_BOOTCOMMAND is not set
+ CONFIG_DEFAULT_FDT_FILE="socfpga_cyclone5_de1_soc.dtb"
+ CONFIG_SYS_CONSOLE_IS_IN_ENV=y
+ CONFIG_SYS_CONSOLE_OVERWRITE_ROUTINE=y
+@@ -59,3 +58,6 @@ CONFIG_USB=y
+ CONFIG_USB_DWC2=y
+ # CONFIG_SPL_WDT is not set
+ CONFIG_SYS_TIMER_COUNTS_DOWN=y
++CONFIG_USE_BOOTCOMMAND=y
++CONFIG_BOOTCOMMAND="run distro_bootcmd"
++CONFIG_NET_RANDOM_ETHADDR=y
+-- 
+2.43.0
+

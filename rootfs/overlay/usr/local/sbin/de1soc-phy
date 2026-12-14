@@ -1,0 +1,73 @@
+#!/bin/sh
+# de1soc-phy - boot the device tree that matches the board's Ethernet PHY.
+#
+# DE1-SoC boards have either a Micrel KSZ9021 (older revisions) or a KSZ9031
+# (rev F) Ethernet PHY. Each needs its own RGMII timing in the device tree;
+# with the wrong one the link comes up but drops or corrupts traffic.
+# The PHY's ID can be read over MDIO with either device tree, so this
+# checks it at boot and, if extlinux.conf names the other device tree,
+# switches it and reboots once.
+#
+#   de1soc-phy              check and fix (run at boot by de1soc-phy.service)
+#   de1soc-phy --show       show the detected PHY and the device tree in use
+#   de1soc-phy --detect     print only the matching device tree's file name
+#
+# To choose the device tree by hand instead, set DE1SOC_PHY_AUTO=no in
+# /etc/default/de1soc-phy and edit the fdt lines in
+# /boot/firmware/extlinux/extlinux.conf.
+CONF=${CONF:-/boot/firmware/extlinux/extlinux.conf}
+BOOT=$(dirname "$(dirname "$CONF")")
+SYSFS=${SYSFS:-/sys}             # SYSFS, MARK and REBOOT: for testing
+MARK=${MARK:-/var/lib/de1soc/phy-switched}
+REBOOT=${REBOOT:-systemctl reboot --no-block}
+DE1SOC_PHY_AUTO=yes
+[ -r /etc/default/de1soc-phy ] && . /etc/default/de1soc-phy
+
+phy_id() {          # ID of the first PHY on an MDIO bus, e.g. 0x00221611
+    for f in $SYSFS/bus/mdio_bus/devices/*/phy_id; do
+        [ -r "$f" ] && { cat "$f"; return 0; }
+    done
+    return 1
+}
+dtb_for() {
+    case "$1" in
+        0x0022161?) echo socfpga_cyclone5_de1_soc_ksz9021.dtb ;;   # KSZ9021
+        0x0022162?) echo socfpga_cyclone5_de1_soc.dtb ;;           # KSZ9031
+        *) return 1 ;;
+    esac
+}
+current_dtb() { sed -n 's#^[[:space:]]*fdt[[:space:]]\+/dtbs/##p' "$CONF" | sed -n 1p; }
+
+# the Ethernet driver registers the MDIO bus shortly after boot
+ID=""; i=0
+while [ $i -lt 20 ]; do ID=$(phy_id) && break; i=$((i+1)); sleep 0.5; done
+
+case "${1:-}" in
+  --detect) [ -n "$ID" ] && dtb_for "$ID"; exit $? ;;
+  --show)
+      echo "PHY ID:            ${ID:-not found}"
+      echo "matching dtb:      $(dtb_for "$ID" 2>/dev/null || echo unknown)"
+      echo "extlinux.conf fdt: $(current_dtb)"
+      exit 0 ;;
+  -h|--help) sed -n '2,/^CONF=/{/^CONF=/d;s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
+esac
+
+[ "$DE1SOC_PHY_AUTO" = yes ] || exit 0
+[ -n "$ID" ] || { echo "de1soc-phy: no Ethernet PHY found, leaving the device tree as it is"; exit 0; }
+WANT=$(dtb_for "$ID") || { echo "de1soc-phy: unknown PHY $ID, leaving the device tree as it is"; exit 0; }
+HAVE=$(current_dtb)
+if [ "$WANT" = "$HAVE" ]; then
+    rm -f "$MARK"
+    echo "de1soc-phy: PHY $ID, booted with $HAVE (correct)"
+    exit 0
+fi
+[ -f "$BOOT/dtbs/$WANT" ] || { echo "de1soc-phy: $WANT missing in $BOOT/dtbs"; exit 0; }
+if [ -f "$MARK" ]; then
+    echo "de1soc-phy: already switched once and still wrong; not rebooting again"
+    exit 0
+fi
+echo "de1soc-phy: PHY $ID needs $WANT but extlinux.conf boots $HAVE - switching and rebooting"
+sed -i "s#dtbs/$HAVE#dtbs/$WANT#g" "$CONF"
+sync
+mkdir -p "$(dirname "$MARK")"; echo "$WANT" > "$MARK"
+$REBOOT

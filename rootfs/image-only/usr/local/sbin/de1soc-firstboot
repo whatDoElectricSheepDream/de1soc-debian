@@ -1,0 +1,7 @@
+#!/bin/sh
+# One-time setup on the first boot of a freshly written card.
+set -e
+growpart /dev/mmcblk0 2 || true
+resize2fs /dev/mmcblk0p2 || true
+ssh-keygen -A
+systemctl disable de1soc-firstboot.service

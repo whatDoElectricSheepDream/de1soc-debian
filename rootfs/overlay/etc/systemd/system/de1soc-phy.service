@@ -1,0 +1,12 @@
+[Unit]
+Description=DE1-SoC: boot the device tree that matches the Ethernet PHY
+After=boot-firmware.mount
+RequiresMountsFor=/boot/firmware
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/de1soc-phy
+
+[Install]
+WantedBy=multi-user.target

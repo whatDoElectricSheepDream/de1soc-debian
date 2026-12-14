@@ -1,0 +1,21 @@
+[Unit]
+Description=RTL-SDR TCP server (rtl_tcp) on port 1234
+Documentation=man:rtl_tcp(1)
+After=network-online.target
+Wants=network-online.target
+
+# Disabled by default: it gives anyone on your network access to the dongle.
+#   start now:          sudo systemctl start rtl_tcp
+#   start at every boot: sudo systemctl enable --now rtl_tcp
+# Options (frequency, gain, sample rate, port) go in /etc/default/rtl_tcp.
+
+[Service]
+EnvironmentFile=-/etc/default/rtl_tcp
+ExecStart=/usr/bin/rtl_tcp -a 0.0.0.0 -p 1234 $RTL_TCP_OPTS
+DynamicUser=yes
+SupplementaryGroups=plugdev
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

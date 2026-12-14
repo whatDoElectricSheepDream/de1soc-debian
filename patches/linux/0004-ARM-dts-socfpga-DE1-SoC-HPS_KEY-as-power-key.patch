@@ -1,0 +1,28 @@
+From 4c4043d5a7dd2165446f50650ec2a80239ac5cf9 Mon Sep 17 00:00:00 2001
+From: build <build@local>
+Date: Sun, 13 Dec 2026 23:25:01 +0200
+Subject: [PATCH 4/4] ARM: dts: socfpga: DE1-SoC HPS_KEY as power key
+
+---
+ arch/arm/boot/dts/intel/socfpga/socfpga_cyclone5_de1_soc.dts | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm/boot/dts/intel/socfpga/socfpga_cyclone5_de1_soc.dts b/arch/arm/boot/dts/intel/socfpga/socfpga_cyclone5_de1_soc.dts
+index 3791e8424..7c2176703 100644
+--- a/arch/arm/boot/dts/intel/socfpga/socfpga_cyclone5_de1_soc.dts
++++ b/arch/arm/boot/dts/intel/socfpga/socfpga_cyclone5_de1_soc.dts
+@@ -56,9 +56,9 @@ gpio-keys {
+ 		compatible = "gpio-keys";
+ 
+ 		key-hps0 {
+-			label = "hps_key0";
++			label = "hps_key0 (power)";
+ 			gpios = <&portb 25 GPIO_ACTIVE_LOW>;	/* HPS_GPIO54 */
+-			linux,code = <KEY_PROG1>;
++			linux,code = <KEY_POWER>;	/* clean shutdown via systemd-logind */
+ 		};
+ 	};
+ };
+-- 
+2.43.0
+
