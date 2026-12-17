@@ -24,7 +24,9 @@ at 1 Gbps, SSH, `apt`, zram swap, reboot, and in-place updates.
   previous kernel in the boot menu.
 - **Headless comforts**: `ssh debian@de1soc.local` (mDNS), fixed MAC address,
   HPS_KEY as a clean-shutdown button, zram swap, automatic security updates,
-  serial console that sizes itself to the terminal.
+  serial console that sizes itself to the terminal, hardware watchdog.
+- **VPN ready**: TUN, policy routing and nftables/NAT in the kernel, so
+  Tailscale installs with its own script (see the docs).
 - **Both Ethernet PHY revisions**: device trees for the KSZ9021 (older boards) and
   KSZ9031 (rev F); the board detects its PHY and boots the right one.
 - **SDR ready**: `rtl-sdr`, `rtl_tcp` service, SoapySDR; no DVB drivers grabbing the dongle.

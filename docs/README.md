@@ -7,7 +7,7 @@ This SD card image runs Debian 13.8 on the Terasic DE1-SoC with a current kernel
 | Part | On this image | Replaces (Terasic 2013 console card) |
 | --- | --- | --- |
 | Bootloader | U-Boot 2026.10 + 3 DE1-SoC patches | Altera preloader + U-Boot 2013.01 |
-| Kernel | Linux 7.3.8 stable, release name `7.3.8-de1soc-20261213` | Linux 3.9.0 |
+| Kernel | Linux 7.3.8 stable, release name `7.3.8-de1soc-20261215` | Linux 3.9.0 |
 | Device tree | DE1-SoC tree, two Ethernet PHY variants, chosen automatically | generic socfpga tree |
 | Operating system | Debian 13.8 "trixie", armhf, systemd 257 | Poky 8.0 (Yocto 1.3), no package manager |
 | Updates | `apt` for Debian, `de1soc-update` for boot parts | none |
@@ -144,6 +144,7 @@ Debian packages install and update with `apt` as on any Debian system, and secur
 | System log size on the card | 64 MB at most | `/etc/systemd/journald.conf.d/10-de1soc.conf` |
 | Network | DHCP on Ethernet, name `de1soc.local` (mDNS) | `/etc/systemd/network/20-wired.network` |
 | Ethernet device tree check | every boot; reboots once if it had to switch | `DE1SOC_PHY_AUTO=no` in `/etc/default/de1soc-phy` |
+| Hardware watchdog | resets the board if Linux hangs for 30 s | `/etc/systemd/system.conf.d/10-watchdog.conf` |
 | Clock | network time; time zone Etc/UTC (set `TIMEZONE=` when building) | `sudo timedatectl set-timezone <zone>` |
 
 The board has no battery-backed clock, so the time is right only after the network time sync, a few seconds into boot.
@@ -151,6 +152,17 @@ The board has no battery-backed clock, so the time is right only after the netwo
 ### Serial console
 
 A serial line does not report the terminal window's size, so the login asks the terminal for it once. After resizing the PuTTY window, type `resize`. The console announces itself as `xterm-256color`, so full-screen programs such as htop restore the screen when they exit. Kernel messages appear on the console only for errors once the system is up; everything is in `dmesg` and `journalctl`.
+
+### Tailscale and other VPNs
+
+The kernel has what VPN software needs: the TUN device, policy routing, and nftables with connection tracking and NAT (iptables works through its nft back end, the Debian 13 default). Tailscale publishes packages for 32-bit ARM Debian 13, so it installs with its own script:
+
+```
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up
+```
+
+`tailscale up` prints a link to sign the board in to your tailnet. After that the board is reachable by its Tailscale name from your other devices, also over SSH. Tailscale is not part of the image; remove it with `sudo apt purge tailscale`.
 
 ## Updating in place
 
@@ -225,18 +237,19 @@ Most problems show on the serial console (mini-USB UART, 115200 8N1); keep a log
 | `Login incorrect` with characters like `^[[85;317R` | the terminal answered a size query at the prompt | press Enter for a fresh prompt and log in again |
 | htop and editors use only part of the window | serial line cannot report the window size | type `resize` |
 | htop's last screen stays after quitting | console type `vt220` on images before 2026.12.14 | update to 2026.12.14 or later |
+| Board restarts by itself, no shutdown messages | the watchdog reset a hung system | `journalctl -b -1 -e` shows the end of the boot before |
 | `reboot: command not found` | system commands need root | `sudo reboot` |
 | Clock shows a 2026-04 date | network time not synced yet | wait for the network; `timedatectl` shows the state |
 | New kernel does not boot after an update | a fault in the new kernel or device tree | pick `previous` in the boot menu (Updating in place) |
 
 ## Build reference
 
-Release 2026.12.14 is upstream source plus 7 patches, all in `patches/` of this repository; nothing comes from Terasic or Altera binaries. The kernel's name ends in its own build tag (20261213), which changes only when the kernel does; a release with the same tag leaves the boards' kernel as it is.
+Release 2026.12.15 is upstream source plus 7 patches, all in `patches/` of this repository; nothing comes from Terasic or Altera binaries. The kernel's name ends in its own build tag (20261215), which changes only when the kernel does; a release with the same tag leaves the boards' kernel as it is.
 
 | Component | Version | Source | Changes |
 | --- | --- | --- | --- |
 | U-Boot | 2026.10-00003 | v2026.10 release (github.com/u-boot/u-boot) | 3 patches, below |
-| Linux kernel | 7.3.8-de1soc-20261213 | v7.3.8 stable tag (Greg Kroah-Hartman's stable tree) | 4 patches + `de1soc.config` on top of `socfpga_defconfig` |
+| Linux kernel | 7.3.8-de1soc-20261215 | v7.3.8 stable tag (Greg Kroah-Hartman's stable tree) | 4 patches + `de1soc.config` on top of `socfpga_defconfig` |
 | Debian | 13.8 "trixie", armhf | deb.debian.org, built with debootstrap (minbase) | packages and settings listed under Software and maintenance |
 | Compiler | GCC 13.3 (arm-linux-gnueabihf) | Ubuntu 24.04 cross toolchain |  |
 
@@ -257,7 +270,7 @@ Release 2026.12.14 is upstream source plus 7 patches, all in `patches/` of this 
 | 0003 reboot clock fix and configfs overlays | From Altera's socfpga-6.18.53-lts kernel: reboot without a hang, and device-tree overlays loadable from user space. |
 | 0004 HPS\_KEY as power key | The HPS button shuts the system down cleanly. |
 
-Notable settings in `de1soc.config`: all 1 GB as low memory (`VMSPLIT_2G`), FPGA manager, bridges and regions, zram with zstd, the options systemd 257 needs, and no DVB/media drivers so RTL-SDR dongles stay free.
+Notable settings in `de1soc.config`: all 1 GB as low memory (`VMSPLIT_2G`), FPGA manager, bridges and regions, zram with zstd, the options systemd 257 needs, TUN and policy routing for VPNs, nftables with conntrack and NAT (as modules), the HPS watchdog, and no DVB/media drivers so RTL-SDR dongles stay free.
 
 ### Not covered
 

@@ -8,11 +8,11 @@ BUILD=${BUILD:-$TOP/build}          # everything generated goes here
 OUT=$BUILD/out                      # final image, bundle, U-Boot binary
 
 # Release version of the image and update bundle
-VERSION=${VERSION:-2026.12.14}
+VERSION=${VERSION:-2026.12.15}
 # Kernel build tag: the kernel is named 7.3.8-de1soc-<KERNEL_TAG>. Change it
 # only when the kernel changes (patches, config, LINUX_TAG); a release with
 # the same tag reuses the kernel and boards updating to it keep theirs.
-KERNEL_TAG=${KERNEL_TAG:-20261213}
+KERNEL_TAG=${KERNEL_TAG:-20261215}
 KLV=-$KERNEL_TAG
 
 # Pinned sources

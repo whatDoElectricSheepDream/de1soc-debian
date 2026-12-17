@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026.12.15
+
+New kernel `7.3.8-de1soc-20261215` (same Linux 7.3.8 and patches, more
+options); U-Boot unchanged. Updating installs the new kernel and keeps
+`7.3.8-de1soc-20261213` as the `previous` boot entry.
+
+- Kernel: TUN device, policy routing (IPv4 and IPv6), nftables with
+  connection tracking, NAT and masquerading, and the x_tables matches that
+  iptables-nft uses, all as modules. Tailscale and other VPNs now run with
+  their normal kernel networking.
+- Hardware watchdog: systemd pings the HPS watchdog; a system hung for
+  30 s resets itself (`/etc/systemd/system.conf.d/10-watchdog.conf`).
+- Docs: installing Tailscale.
+
 ## 2026.12.14
 
 Same kernel as 2026.12.13 (`7.3.8-de1soc-20261213`) and same U-Boot; updating
