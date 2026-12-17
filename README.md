@@ -60,9 +60,9 @@ Host: x86-64 Ubuntu 24.04 or Debian 12/13 with `sudo`, about 15 GB free and
 internet access (GitHub and deb.debian.org).
 
 ```
-git clone https://github.com/<you>/de1soc-debian.git
+git clone https://github.com/whatDoElectricSheepDream/de1soc-debian.git
 cd de1soc-debian
-sudo ./build.sh
+sudo bash build.sh
 ```
 
 Results in `build/out/`:
@@ -73,12 +73,12 @@ Results in `build/out/`:
 | `de1soc-update-<version>.tar` | in-place update bundle |
 | `u-boot-with-spl.sfp` | bootloader (goes to the a2 partition at sector 512) |
 
-The steps can also run one at a time (`scripts/10-uboot.sh` ... `scripts/50-bundle.sh`).
+The steps can also run one at a time (`sudo bash scripts/10-uboot.sh` ... `scripts/50-bundle.sh`).
 `VERSION` names a release; `KERNEL_TAG` names the kernel build and changes only
 when the kernel does, so a release with the same tag leaves the boards' kernel
 alone. These, `TIMEZONE` and the pinned source versions are in
 [`scripts/common.sh`](scripts/common.sh) and can be overridden from the
-environment: `sudo TIMEZONE=Europe/Athens ./build.sh`.
+environment: `sudo TIMEZONE=Europe/Athens bash build.sh`.
 
 `tests/test-updater.sh` runs `de1soc-update` against a disk image instead of
 a board and checks the result.

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `build.sh` sets the executable bits of the scripts itself, so a checkout
+  that lost them (GitHub web upload, zip download) still builds working
+  images. Run it as `sudo bash build.sh`.
+- README: clone address of the GitHub repository.
+
 ## 2026.12.15
 
 New kernel `7.3.8-de1soc-20261215` (same Linux 7.3.8 and patches, more
